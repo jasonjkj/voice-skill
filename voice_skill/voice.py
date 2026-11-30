@@ -316,7 +316,7 @@ def _dotenv_candidates():
             yield here.parents[depth] / ".env"
         except IndexError:
             break
-    yield Path.home() / ".hermes" / ".env"          # 宿主旧路径，末位兼容回退
+    yield Path.home() / ".hermes" / ".env"  # legacy-fallback：旧宿主末位兼容
     yield Path.home() / ".config" / "voice-skill" / ".env"
 
 
