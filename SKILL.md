@@ -1,8 +1,7 @@
 ---
 name: voice
 description: >-
-  语音子技能。需要把话合成 mp3、或切换八声线（温柔/魅惑/清醒/冷面/热烈/俏皮/深沉/慵懒）时使用。
-  入口：`voice-bff` / `python3 -m voice_skill.speak` / `scripts/enter.py`（支持 --voice-mode）。
+  语音子技能。需要把话合成语音 mp3，或切换八声线（温柔/魅惑/清醒/冷面/热烈/俏皮/深沉/慵懒）时使用。
 ---
 
 # Voice · 语音子技能
