@@ -16,13 +16,15 @@ def test_home_env(monkeypatch, tmp_path):
 def test_home_default_is_package_dir(monkeypatch):
     monkeypatch.delenv("VOICE_HOME", raising=False)
     monkeypatch.delenv("VOICE_SKILL_ROOT", raising=False)
+    monkeypatch.delenv("VOICE_SKILL_ROOT", raising=False)
     monkeypatch.setattr(v, "skill_root", lambda: None)
     assert v._home().name == "voice_skill"
 
 
 def test_home_prefers_skill_root(monkeypatch, tmp_path):
     monkeypatch.delenv("VOICE_HOME", raising=False)
-    monkeypatch.setenv("VOICE_SKILL_ROOT", str(tmp_path))
+    monkeypatch.delenv("VOICE_SKILL_ROOT", raising=False)
+    monkeypatch.setenv("VOICE_SKILL_ROOT", str(tmp_path))  # 旧名仍生效
     assert v._home() == tmp_path.resolve()
 
 
@@ -36,16 +38,16 @@ def test_config_prefers_voice_home(monkeypatch, tmp_path):
 def test_yaml_override_deep_merge(monkeypatch, tmp_path):
     import json
     (tmp_path / "voice-config.json").write_text(json.dumps({
-        "active": {"primary": "mimo-clone", "fallback": ["hermes-edge"]},
+        "active": {"primary": "mimo-clone", "fallback": ["edge"]},
         "providers": {"mimo-clone": {"enabled": True}},
     }), encoding="utf-8")
     (tmp_path / "config.override.yaml").write_text(
-        "active:\n  primary: hermes-edge\n", encoding="utf-8")
+        "active:\n  primary: edge\n", encoding="utf-8")
     monkeypatch.setenv("VOICE_HOME", str(tmp_path))
     monkeypatch.setenv("VOICE_SKILL_ROOT", str(tmp_path))
     cfg = v.load_config()
-    assert cfg["active"]["primary"] == "hermes-edge"
-    assert cfg["active"]["fallback"] == ["hermes-edge"]
+    assert cfg["active"]["primary"] == "edge"
+    assert cfg["active"]["fallback"] == ["edge"]
     assert cfg["providers"]["mimo-clone"]["enabled"] is True
 
 

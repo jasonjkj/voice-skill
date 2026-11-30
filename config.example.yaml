@@ -11,5 +11,41 @@
 
 # 例：强制走 edge 兜底
 # active:
-#   primary: hermes-edge
+#   primary: edge
 #   fallback: []
+
+# 例：主备链用 fallback 列表（有 fallback 时不再读 secondary）
+# active:
+#   mode: auto
+#   primary: mimo-clone
+#   fallback:
+#     - volc-http
+#     - edge
+
+# 例：追加自定义 HTTP provider（不替换预制列表；同名则深合并覆盖）
+# providers_extra:
+#   - name: volc-http
+#     type: http
+#     priority: 10
+#     status: standby
+#     desc: "火山/年轻女声等通用 HTTP TTS（按厂商改 url/headers/body）"
+#     env_key: VOLC_TTS_TOKEN
+#     http:
+#       url: "https://openspeech.bytedance.com/api/v3/plan/tts/unidirectional"
+#       method: POST
+#       timeout: 60
+#       headers:
+#         Authorization: "Bearer ${VOLC_TTS_TOKEN}"
+#         Content-Type: application/json
+#       body:
+#         text: "{text}"
+#         voice: "{voice}"
+#       response: binary          # 或 base64
+#       # response_json_path: data.audio   # response=base64 时用
+#
+# roles:
+#   default:
+#     voice_primary:
+#       provider: volc-http
+#       voice: "zh_female_xxx"
+#       label: "年轻女声通用声线"

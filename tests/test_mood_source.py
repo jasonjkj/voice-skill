@@ -34,5 +34,5 @@ def test_bad_json_returns_none(tmp_path):
 
 def test_no_mood_key_returns_none(tmp_path):
     f = tmp_path / "x.json"
-    f.write_text(json.dumps({"emotion": {}}), encoding="utf-8")
+    f.write_text(json.dumps({"hormone": {}}), encoding="utf-8")
     assert v.mood_from_file(f) is None

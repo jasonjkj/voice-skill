@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""speak.py — 语音子技能入口（console `voice-bff`）。
+"""speak.py — 语音子技能入口。
 
 封装 voice.py（TTS 引擎），新增 --voice-mode（八声线：🌙温柔/🔥魅惑/🧠清醒/❄️冷面/⚡热烈/😋俏皮/🌘深沉/😴慵懒）。
 把 voice-mode 解析成对应 mood 参数后透传给 voice.py。
 
 用法：
-  speak.py --text "你好，我在" --voice-mode 温柔 --out /tmp/out.mp3
-  speak.py --text "去做。" --voice-mode 冷面 --out /tmp/out.mp3
-  speak.py --text "早安" --auto-mood --out /tmp/out.mp3   # 透传 voice.py
+  speak.py --text "睡吧，我在" --voice-mode 温柔 --out /tmp/zhiqiu.mp3
+  speak.py --text "去做。我担着。" --voice-mode 冷面 --out /tmp/zhiqiu.mp3
+  speak.py --text "早安" --role default --auto-mood --out /tmp/zhiqiu.mp3   # 透传 voice.py
   speak.py --list-voice-modes
 
 其余参数（--role/--provider/--voice/--speed/--list-*）原样透传 voice.py。
-不指定任何声线 → 若设了 VOICE_MOOD_JSON 则读该情绪状态文件，否则用 default 档。
+不指定任何声线 → 默认跟随当日情绪状态（emotion-state.json）。
 """
 from __future__ import annotations
 

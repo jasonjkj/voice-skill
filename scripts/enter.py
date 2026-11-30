@@ -16,6 +16,7 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 os.environ.setdefault("VOICE_SKILL_ROOT", str(_ROOT))
+os.environ.setdefault("VOICE_SKILL_ROOT", str(_ROOT))  # 旧名兼容
 # 单独跑：数据默认落 Skill 根（仍可用 VOICE_HOME 挪开）
 os.environ.setdefault("VOICE_HOME", str(_ROOT))
 

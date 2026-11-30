@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""voice 克隆声线链单元测试（单元测试，不触网、不调真实 API）。
+"""voice 克隆声线链单元测试（T000041 补测，不触网、不调真实 API）。
 
 覆盖（voice_skill.voice + voice_skill.speak）：
 1. mimo_clone_tts：ref 缺失 / MIMO key 缺失 / openai 未装 / ref 超 7.5MB /
@@ -38,7 +38,7 @@ VOICE_CFG = {
                 "provider": "mimo-clone",
                 "ref": "~/voice-test/refs/example-reference.mp3",
                 "speed": 1.0,
-                "label": "克隆",
+                "label": "角色·克隆",
             },
             "voice_secondary": {
                 "provider": "edge",
@@ -131,7 +131,7 @@ class TestMimoCloneTts(unittest.TestCase):
         self.ref.write_bytes(b"FAKEREF" * 64)
         self.out = self.tmp / "out.mp3"
         # 真实契约：_load_mimo_key() 有 key 时 os.environ["MIMO_API_KEY"] 必已设置。
-        # 用 patch.dict 注入 env 走真实 _load_mimo_key 读取路径（不触 用户家目录 .env）。
+        # 用 patch.dict 注入 env 走真实 _load_mimo_key 读取路径（不触 ~/.hermes/.env）。
         self._env_patch = mock.patch.dict(os.environ, {"MIMO_API_KEY": "sk-test"})
         self._env_patch.start()
         self.addCleanup(self._env_patch.stop)
@@ -239,7 +239,7 @@ class TestMimoCloneTts(unittest.TestCase):
 
 
     def test_truncated_response_returns_false(self):
-        """finish_reason=length：模型没念完，半截音频必须判失败（实测会出现在长文上）。"""
+        """finish_reason=length：模型没念完，半截音频必须判失败（2026-11-26 现场）。"""
         b64 = base64.b64encode(FAKE_WAV).decode()
         fake_cls, restore = _install_fake_openai(audio_b64=b64, finish_reason="length")
         self.addCleanup(restore)
@@ -344,40 +344,6 @@ class TestProviderOrder(unittest.TestCase):
 
     def test_empty_active_uses_defaults(self):
         self.assertEqual(voice_mod._provider_order({}, None), ["edge", "mimo", None])
-
-
-class TestListProviders(unittest.TestCase):
-    def _cfg(self, mode="auto"):
-        return {
-            "active": {"mode": mode, "primary": "mimo-clone", "secondary": "edge"},
-            "providers": [
-                {"name": "mimo-clone", "priority": 0, "status": "standby", "desc": "克隆"},
-                {"name": "mimo", "priority": 1, "status": "standby", "desc": "预置"},
-                {"name": "edge", "priority": 2, "status": "active", "desc": "兜底"},
-            ],
-            "roles": {"default": {"voice_primary": {}, "voice_secondary": {}}},
-        }
-
-    def _line_for(self, out, name):
-        return next(ln for ln in out.splitlines() if f"] {name} " in ln)
-
-    def test_icons_follow_active_not_static_status(self):
-        buf = io.StringIO()
-        with contextlib.redirect_stdout(buf):
-            voice_mod.list_providers(self._cfg(mode="auto"))
-        out = buf.getvalue()
-        # primary 用 ✅、secondary 用 ⚠、其余 ❌；与静态 status 字段无关
-        self.assertIn("✅", self._line_for(out, "mimo-clone"))
-        self.assertIn("⚠", self._line_for(out, "edge"))
-        self.assertIn("❌", self._line_for(out, "mimo"))
-
-    def test_primary_mode_marks_secondary_inactive(self):
-        buf = io.StringIO()
-        with contextlib.redirect_stdout(buf):
-            voice_mod.list_providers(self._cfg(mode="primary"))
-        out = buf.getvalue()
-        self.assertIn("✅", self._line_for(out, "mimo-clone"))
-        self.assertIn("❌", self._line_for(out, "edge"))
 
 
 class TestSpeakMimoClone(unittest.TestCase):
@@ -561,6 +527,40 @@ class TestSpeakMain(unittest.TestCase):
             voice_mod.speak("你好", provider="nope", mood="温柔", out=self.out)
 
 
+class TestListProviders(unittest.TestCase):
+    def _cfg(self, mode="auto"):
+        return {
+            "active": {"mode": mode, "primary": "mimo-clone", "secondary": "edge"},
+            "providers": [
+                {"name": "mimo-clone", "priority": 0, "status": "standby", "desc": "克隆"},
+                {"name": "mimo", "priority": 1, "status": "standby", "desc": "预置"},
+                {"name": "edge", "priority": 2, "status": "active", "desc": "兜底"},
+            ],
+            "roles": {"default": {"voice_primary": {}, "voice_secondary": {}}},
+        }
+
+    def _line_for(self, out, name):
+        return next(ln for ln in out.splitlines() if f"] {name} " in ln)
+
+    def test_icons_follow_active_not_static_status(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            voice_mod.list_providers(self._cfg(mode="auto"))
+        out = buf.getvalue()
+        # primary 用 ✅、secondary 用 ⚠、其余 ❌；与静态 status 字段无关
+        self.assertIn("✅", self._line_for(out, "mimo-clone"))
+        self.assertIn("⚠", self._line_for(out, "edge"))
+        self.assertIn("❌", self._line_for(out, "mimo"))
+
+    def test_primary_mode_marks_secondary_inactive(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            voice_mod.list_providers(self._cfg(mode="primary"))
+        out = buf.getvalue()
+        self.assertIn("✅", self._line_for(out, "mimo-clone"))
+        self.assertIn("❌", self._line_for(out, "edge"))
+
+
 class TestEdgeFailureCleanup(unittest.TestCase):
     """edge 合成失败时不许留下 0 字节半成品（真实接口会先建文件再报错）。"""
 
@@ -604,10 +604,6 @@ class TestEdgeFailureCleanup(unittest.TestCase):
             ok = voice_mod.edge_tts("你好", self.out)
         self.assertTrue(ok)
         self.assertEqual(self.out.read_bytes(), b"ID3OK")
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class TestCloneSegmentationGuard(unittest.TestCase):
@@ -670,3 +666,7 @@ class TestWavDuration(unittest.TestCase):
     def test_probe_duration_missing_file_returns_none(self):
         # 不存在/不可解析 → None，不抛
         self.assertIsNone(voice_mod.probe_duration(Path("/nonexistent/x.mp3")))
+
+
+if __name__ == "__main__":
+    unittest.main()

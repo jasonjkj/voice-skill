@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""端到端黑盒 e2e 测试（子进程调用 CLI 入口，不触网、不碰用户真实家目录）。
+"""端到端黑盒 e2e 测试（子进程调用 CLI 入口，不触网、不碰 ~/.hermes）。
 
-覆盖范围（真实 CLI 子进程；入口 `python3 -m voice_skill.speak ...` +
+覆盖范围（真实 CLI 子进程；BFF 入口 `python3 -m voice_skill.speak ...` +
 引擎直入口 `python3 -m voice_skill.voice ...`）：
 1. 离线纯配置命令：--list-voice-modes / --list-providers / --list-moods /
    --list-presets / --list-styles，断言退出码 0 与 stdout 关键内容。
 2. 引擎直入口 `voice_skill.voice`：--list-providers / --list-styles / 缺文本 /
-   缺 key fail-fast（覆盖 README §3/§5 记录的引擎调用入口）。
+   缺 key fail-fast（覆盖 README §3/§5 记录的网关调用入口）。
 3. 配置三段式优先级：VOICE_CONFIG_PATH > VOICE_HOME/voice-config.json > 包内默认。
 4. 无 key 缺 key 路径 fail-fast：--provider mimo-clone 且无 MIMO_API_KEY → 退出码 1，
    stderr 报「缺少 MIMO_API_KEY」，不触网（key 缺失即短路）。
@@ -15,7 +15,7 @@
 6. 真合成（需 MIMO_API_KEY + 网络 + 显式开关）：默认 skipif 跳过并注明原因。
 
 隔离：每测用 tmp_path fixture；子进程 env 全量重建（HOME 指向 tmp，杜绝读到真实
-用户家目录 .env），VOICE_HOME 指向 tmp，绝不写入用户环境。
+~/.hermes/.env），VOICE_HOME 指向 tmp，绝不写入用户环境。
 
 运行：python3 -m pytest tests/ -q
 """
@@ -110,7 +110,7 @@ def test_e2e_list_providers(tmp_path):
     assert r.returncode == 0, r.stderr
     assert "mimo-clone" in r.stdout
     assert "edge" in r.stdout
-    assert "主线" in r.stdout
+    assert "默认主线" in r.stdout
 
 
 def test_e2e_list_moods(tmp_path):
@@ -123,7 +123,7 @@ def test_e2e_list_moods(tmp_path):
 def test_e2e_list_presets(tmp_path):
     r = _run(["--list-presets"], _base_env(tmp_path))
     assert r.returncode == 0, r.stderr
-    assert "标准女声" in r.stdout
+    assert "口播女声" in r.stdout
 
 
 def test_e2e_list_styles(tmp_path):
@@ -134,7 +134,7 @@ def test_e2e_list_styles(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# 1b. 引擎直入口 voice_skill.voice（README §3/§5 记录的引擎调用入口）
+# 1b. 引擎直入口 voice_skill.voice（README §3/§5 记录的网关调用入口）
 # ---------------------------------------------------------------------------
 
 def test_e2e_engine_entry_list_providers(tmp_path):
@@ -142,7 +142,7 @@ def test_e2e_engine_entry_list_providers(tmp_path):
     assert r.returncode == 0, r.stderr
     assert "mimo-clone" in r.stdout
     assert "edge" in r.stdout
-    assert "主线" in r.stdout
+    assert "默认主线" in r.stdout
 
 
 def test_e2e_engine_entry_list_styles(tmp_path):

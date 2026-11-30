@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """文档契约测试：把 README 记录的标准 API / voice-config schema / 八声线名称
-钉成可执行断言，防止文档与实现静默漂移。**离线、不触网、不碰用户真实家目录**。
+钉成可执行断言，防止文档与实现静默漂移。**离线、不触网、不碰 ~/.hermes**。
 
 覆盖（README §4/§5/§7 记录的内容）：
 1. 公开 API 签名（`voice_skill.voice.speak` 等）与 README §4 一致。
@@ -30,7 +30,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 # README §4 记录的八声线规范名（顺序即配置 `voice_modes` 顺序）
 VOICE_MODES = ["温柔", "魅惑", "清醒", "冷面", "热烈", "俏皮", "深沉", "慵懒"]
 # 七档情绪直连（README §4 / voice-modes.md）
-EMOTION_MAP = {
+HORMONE_MAP = {
     "温柔": "tender",
     "魅惑": "teasing",
     "清醒": "sharp",
@@ -72,8 +72,7 @@ class TestPublicApiSignatures:
         assert p["text"].default is inspect.Parameter.empty
         for name in ("role", "provider", "preset", "voice", "mood", "auto_mood", "style", "speed", "out"):
             assert p[name].kind is inspect.Parameter.KEYWORD_ONLY, name
-        # role 缺省由 voice-config.json 的 default_role 决定
-        assert p["role"].default is None
+        assert p["role"].default == "default"
         assert p["auto_mood"].default is False
         assert p["speed"].default == 1.0
         assert p["out"].default is None
@@ -167,7 +166,7 @@ class TestVoiceModesContract:
 
 class TestHormoneContract:
     def test_seven_emotion_ids_map_to_modes(self, cfg):
-        for mode, hid in EMOTION_MAP.items():
+        for mode, hid in HORMONE_MAP.items():
             name, m = voice.voice_mode_for_emotion(cfg, {"mood_id": hid})
             assert name == mode, hid
             assert m["emotion_id"] == hid
@@ -175,7 +174,7 @@ class TestHormoneContract:
     def test_lengmian_is_manual_without_emotion_id(self, cfg):
         assert "emotion_id" not in cfg["voice_modes"]["冷面"]
 
-    def test_unknown_or_empty_emotion_returns_none(self, cfg):
+    def test_unknown_or_empty_hormone_returns_none(self, cfg):
         assert voice.voice_mode_for_emotion(cfg, {"mood_id": "nope"}) is None
         assert voice.voice_mode_for_emotion(cfg, None) is None
         assert voice.voice_mode_for_emotion(cfg, {}) is None
@@ -206,9 +205,9 @@ class TestVoiceConfigSchema:
             assert {"name", "priority", "status", "type", "desc"} <= set(p)
 
     def test_roles_schema(self, cfg):
-        role = cfg["roles"]["default"]
+        zhiqiu = cfg["roles"]["default"]
         for key in ("voice_primary", "voice_secondary"):
-            assert "provider" in role[key], key
+            assert "provider" in zhiqiu[key], key
 
     def test_moods_schema(self, cfg):
         for name, m in cfg["moods"].items():
@@ -255,7 +254,7 @@ class TestConfigPrecedence:
         assert voice.load_config()["marker"] == "HOME"
 
     def test_package_default_when_unset(self, cfg):
-        assert cfg["active"]["primary"] == "edge"
+        assert cfg["active"]["primary"] == "mimo-clone"
 
 
 # ---------------------------------------------------------------------------

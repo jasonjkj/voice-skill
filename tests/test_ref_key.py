@@ -29,6 +29,7 @@ def test_ref_falls_back_to_package_data(monkeypatch):
     p = v._resolve_ref("refs/example-reference.mp3")
     assert p.is_file()
 
+
 def test_key_from_voice_dotenv_env_var(monkeypatch, tmp_path):
     """VOICE_DOTENV 显式指定：优先于其它候选。"""
     monkeypatch.delenv("MIMO_API_KEY", raising=False)

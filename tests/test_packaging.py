@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""包化骨架单测：voice_skill 可 import、参考音频/配置为 package data、voice-bff 入口存在。
+"""包化骨架单测：voice_skill 可 import、基准/配置为 package data、voice-bff 入口存在。
 
 运行：python3 -m pytest tests/ -q
 """
@@ -12,7 +12,7 @@ def test_package_importable():
     assert hasattr(v, "speak")
 
 
-def test_reference_audio_is_package_data():
+def test_baseline_is_package_data():
     p = res.files("voice_skill") / "refs" / "example-reference.mp3"
     assert p.is_file()
 

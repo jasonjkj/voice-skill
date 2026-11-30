@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""voice.py — TTS 语音池统一入口（v4,配置外展 + 激素直连 + 声线克隆版）。
+"""voice.py — TTS 语音池统一入口（v4,配置外展 + 情绪直连 + 声线克隆版）。
 
-主线：知秋 → 小米 MiMo-V2.5-TTS-VoiceClone（广播基准声线，参考音频复刻，1.0x）
-备用：知秋 → movedesign（mimo, 旧定制声线）/ edge（zh-CN-XiaoxiaoNeural，微软免费兜底）
+主线：角色 → 小米 MiMo-V2.5-TTS-VoiceClone（广播基准声线，参考音频复刻，1.0x）
+备用：角色 → movedesign（mimo, 旧定制声线）/ edge（zh-CN-XiaoxiaoNeural，微软免费兜底）
 
-声线：八档 voice_modes，7 档直接对应激素 emotion-state.json 的 mood_id（hormone_id 同名直连），
-冷面为手动专用档。不指定 mood 时默认跟随当日激素情绪。
+声线：八档 voice_modes，7 档直接对应情绪 emotion-state.json 的 mood_id（emotion_id 同名直连），
+冷面为手动专用档。不指定 mood 时默认跟随当日情绪状态。
 
 配置：包内 voice-config.json ← VOICE_HOME/voice-config.json
       ← Skill 根 config.yaml / config.local.yaml / config.override.yaml（深合并）。
 克隆参考音频：VOICE_HOME/refs/…（缺省回退包内 data）。
 
 用法：
-  voice.py --text "你好" --role 知秋 --out /tmp/out.mp3
+  voice.py --text "你好" --role default --out /tmp/out.mp3
   voice.py --text "你好" --mood 温柔 --out /tmp/out.mp3
   voice.py --list-providers / --list-moods
 """
@@ -28,6 +28,8 @@ import random
 import subprocess
 import sys
 from pathlib import Path
+
+from .providers import effective_providers, http_synthesize, provider_spec
 
 EDGE_VOICE = "zh-CN-XiaoxiaoNeural"
 
@@ -76,8 +78,8 @@ def split_tts_text(text: str, max_chars: int = CLONE_SEGMENT_MAX_CHARS) -> list[
 
 
 def skill_root() -> Path | None:
-    """Skill 根（含 SKILL.md）。VOICE_SKILL_ROOT 优先，否则从包目录向上找。"""
-    env = os.environ.get("VOICE_SKILL_ROOT")
+    """Skill 根（含 SKILL.md）。VOICE_SKILL_ROOT / VOICE_SKILL_ROOT 优先，否则从包目录向上找。"""
+    env = os.environ.get("VOICE_SKILL_ROOT") or os.environ.get("VOICE_SKILL_ROOT")
     if env:
         return Path(env).expanduser().resolve()
     cur = Path(__file__).resolve().parent
@@ -181,25 +183,25 @@ def load_config() -> dict:
 
 
 def list_providers(cfg: dict) -> None:
-    act = cfg.get("active", {})
-    primary = act.get("primary")
-    mode = act.get("mode", "auto")
-    # 只有 mode!=primary 时 secondary 才真正进回退链（与 _provider_order 一致）
-    secondary = act.get("secondary") if mode != "primary" else None
-    for p in cfg["providers"]:
-        name = p["name"]
-        if name == primary:
+    # 图标跟回退链走：首位 ✅、链上其余 ⚠、未进链 ❌（含 providers_extra）
+    chain = [x for x in _provider_order(cfg, None) if x]
+    for i, p in enumerate(effective_providers(cfg)):
+        name = p.get("name", "?")
+        if chain and name == chain[0]:
             status = "✅"
-        elif name == secondary:
+        elif name in chain:
             status = "⚠"
         else:
             status = "❌"
-        print(f"  {status} [{p['priority']}] {name} — {p['desc']}")
-    r = cfg["roles"]["知秋"]
+        priority = p.get("priority", i)
+        desc = p.get("desc", "")
+        print(f"  {status} [{priority}] {name} — {desc}")
+    roles = cfg.get("roles") or {}
+    r = roles.get("default") or next(iter(roles.values()), {})
     vp = r.get("voice_primary", {})
     vs = r.get("voice_secondary", {})
-    print(f"\n知秋主线: {vp.get('label', '?')}")
-    print(f"知秋备用: {vs.get('label', '?')}")
+    print(f"\n默认主线: {vp.get('label', '?')}")
+    print(f"默认备用: {vs.get('label', '?')}")
 
 
 def list_presets(cfg: dict) -> None:
@@ -254,7 +256,7 @@ def mood_from_file(path=None) -> dict | None:
 
     返回 mood 段 dict（{mood_id, mood, ...}）；path 缺省取 VOICE_MOOD_JSON 环境变量；
     文件缺失/损坏/无 mood 段 → None（安全退化，不抛）。
-    只读，绝不写激素侧文件。
+    只读，绝不写情绪侧文件。
     """
     src = os.environ.get("VOICE_MOOD_JSON") if path is None else str(path)
     if not src:
@@ -269,17 +271,17 @@ def mood_from_file(path=None) -> dict | None:
         return None
 
 
-def voice_mode_for_hormone(cfg: dict, hormone_state: dict | None) -> tuple[str, dict] | None:
-    """激素情绪(mood_id) → voice_modes 档位。
+def voice_mode_for_emotion(cfg: dict, hormone_state: dict | None) -> tuple[str, dict] | None:
+    """情绪情绪(mood_id) → voice_modes 档位。
 
-    voice_modes 每档带 hormone_id（tender/teasing/sharp/fierce/playful/deep/lazy），
-    与激素情绪同名直连，无映射表。找不到 → None。
+    voice_modes 每档带 emotion_id（tender/teasing/sharp/fierce/playful/deep/lazy），
+    与情绪情绪同名直连，无映射表。找不到 → None。
     """
     mid = (hormone_state or {}).get("mood_id")
     if not mid:
         return None
     for name, m in cfg.get("voice_modes", {}).items():
-        if m.get("hormone_id") == mid:
+        if m.get("emotion_id") == mid:
             return name, m
     return None
 
@@ -318,6 +320,7 @@ def _dotenv_candidates():
             break
     yield Path.home() / ".hermes" / ".env"  # legacy-fallback：旧宿主末位兼容
     yield Path.home() / ".config" / "voice-skill" / ".env"
+    yield Path.home() / ".config" / "voice-skill" / ".env"  # 旧名兼容
 
 
 def _load_mimo_key() -> str | None:
@@ -664,15 +667,25 @@ def _provider_order(cfg: dict, explicit: str | None) -> list[str | None]:
     """返回尝试的 provider 顺序（None 结尾）。
 
     - 显式 provider → 只用它
-    - 否则按 active 段：primary 在前，mode=auto 时追加 secondary
+    - 否则 primary 在前；mode!=primary 时追加：
+      · 若 active.fallback 为非空列表 → 按该列表（去重）
+      · 否则追加 secondary（缺省 mimo，兼容旧配置）
     """
     if explicit:
         return [explicit, None]
     act = cfg.get("active", {})
-    order = [act.get("primary", "hermes-edge")]
+    order: list[str | None] = [act.get("primary", "edge")]
     mode = act.get("mode", "auto")
     if mode != "primary":
-        order.append(act.get("secondary", "mimo"))
+        fb = act.get("fallback")
+        if isinstance(fb, list) and fb:
+            for p in fb:
+                if p and p not in order:
+                    order.append(p)
+        else:
+            sec = act.get("secondary", "mimo")
+            if sec and sec not in order:
+                order.append(sec)
     order.append(None)
     return order
 
@@ -688,9 +701,9 @@ def default_out_path() -> Path:
 
 
 def _resolve_speech_mood(cfg: dict, mood: str | None, auto_mood: bool) -> tuple[str, dict]:
-    """决策本次发声情绪：显式 mood > auto_mood 随机池 > 激素直连 > default。
+    """决策本次发声情绪：显式 mood > auto_mood 随机池 > 情绪直连 > default。
 
-    激素直连：读 emotion-state.json 的 mood 段 mood_id，反查 voice_modes 的 hormone_id → 声线档。
+    情绪直连：读 emotion-state.json 的 mood 段 mood_id，反查 voice_modes 的 emotion_id → 声线档。
     读不到/未命中 → default（安全退化，不烧流程）。
     """
     if mood:
@@ -699,10 +712,10 @@ def _resolve_speech_mood(cfg: dict, mood: str | None, auto_mood: bool) -> tuple[
         return pick_mood(cfg, None, True)
     hm = mood_from_file()
     if hm:
-        hit = voice_mode_for_hormone(cfg, hm)
+        hit = voice_mode_for_emotion(cfg, hm)
         if hit:
             name, m = hit
-            print(f"激素声线: {hm.get('mood', '?')}({hm.get('mood_id', '?')}) → {m.get('label', name)}", file=sys.stderr)
+            print(f"情绪声线: {hm.get('mood', '?')}({hm.get('mood_id', '?')}) → {m.get('label', name)}", file=sys.stderr)
             return name, m
     return "default", cfg.get("moods", {}).get("default", {})
 
@@ -710,7 +723,7 @@ def _resolve_speech_mood(cfg: dict, mood: str | None, auto_mood: bool) -> tuple[
 def speak(
     text: str,
     *,
-    role: str = "知秋",
+    role: str = "default",
     provider: str | None = None,
     preset: str | None = None,
     voice: str | None = None,
@@ -740,30 +753,110 @@ def speak(
             print(f"语音时长 {dur:.1f}s（{len(text)} 字）", file=sys.stderr)
         return str(out_path)
 
+    ctx = {
+        "text": text,
+        "out": out_path,
+        "mood_name": mood_name,
+        "mood_cfg": mood_cfg,
+        "role": role,
+        "voice": voice,
+        "preset": preset,
+        "speed": speed,
+        "style": style,
+        "role_cfg": role_cfg,
+        "cfg": cfg,
+    }
     for p in _provider_order(cfg, provider):
         if p is None:
             break
-        if p == "hermes-edge":
-            if _speak_edge(text, out_path, mood_cfg, role, voice, role_cfg):
-                return _done()
-        elif p == "mimo":
-            if _speak_mimo(text, out_path, mood_cfg, preset, speed, role_cfg, cfg):
-                return _done()
-        elif p == "mimo-clone":
-            if _speak_mimo_clone(text, out_path, speed, role_cfg, cfg, mood_name, style):
-                return _done()
-        else:
-            print(f"未知 provider: {p}", file=sys.stderr)
+        if _run_provider(p, ctx):
+            return _done()
         print(f"{p} 失败，尝试下一个…", file=sys.stderr)
 
     raise RuntimeError(f"语音合成失败（provider 顺序: {[x for x in _provider_order(cfg, provider) if x]}）")
 
 
-def _edge_entry(role_cfg: dict) -> dict:
-    """角色配置里 provider=hermes-edge 的条目（主/备互换后自洽）。"""
+def _role_entry_for(role_cfg: dict, provider_name: str) -> dict:
+    """角色里匹配指定 provider 的主/备条目。"""
     for key in ("voice_primary", "voice_secondary"):
         e = role_cfg.get(key, {})
-        if e.get("provider") == "hermes-edge":
+        if e.get("provider") == provider_name:
+            return e
+    return {}
+
+
+def _run_provider(name: str, ctx: dict) -> bool:
+    """按名调度：预制三家走内置；其余按配置 type=http|python|module。"""
+    text = ctx["text"]
+    out_path = ctx["out"]
+    role_cfg = ctx["role_cfg"]
+    cfg = ctx["cfg"]
+    if name == "edge":
+        return _speak_edge(text, out_path, ctx["mood_cfg"], ctx["role"], ctx["voice"], role_cfg)
+    if name == "mimo":
+        return _speak_mimo(text, out_path, ctx["mood_cfg"], ctx["preset"], ctx["speed"], role_cfg, cfg)
+    if name == "mimo-clone":
+        return _speak_mimo_clone(
+            text, out_path, ctx["speed"], role_cfg, cfg, ctx["mood_name"], ctx["style"]
+        )
+
+    spec = provider_spec(cfg, name)
+    if not spec:
+        print(f"未知 provider: {name}", file=sys.stderr)
+        return False
+    return _run_custom_provider(spec, ctx)
+
+
+def _run_custom_provider(spec: dict, ctx: dict) -> bool:
+    """配置扩展 provider：type=http（内置通用）或 python/module（import entry）。"""
+    import importlib
+
+    name = spec.get("name", "?")
+    ptype = (spec.get("type") or "").lower()
+    role_entry = _role_entry_for(ctx["role_cfg"], name)
+    text, out_path = ctx["text"], ctx["out"]
+
+    if ptype == "http":
+        return http_synthesize(text, out_path, spec=spec, role_entry=role_entry)
+
+    if ptype in ("python", "module"):
+        mod_name = spec.get("module")
+        if not mod_name:
+            print(f"{name}: type={ptype} 缺 module", file=sys.stderr)
+            return False
+        try:
+            mod = importlib.import_module(mod_name)
+            fn = getattr(mod, spec.get("entry") or "synthesize")
+        except Exception as e:
+            print(f"{name}: 加载失败 {e}", file=sys.stderr)
+            return False
+        try:
+            return bool(
+                fn(
+                    text,
+                    out_path,
+                    spec=spec,
+                    role_entry=role_entry,
+                    mood_cfg=ctx["mood_cfg"],
+                    mood_name=ctx["mood_name"],
+                    cfg=ctx["cfg"],
+                    speed=ctx["speed"],
+                    style=ctx["style"],
+                )
+            )
+        except Exception as e:
+            print(f"{name} ❌: {e}", file=sys.stderr)
+            return False
+
+    print(f"{name}: 不支持的 type={ptype!r}（用 http / python / module）", file=sys.stderr)
+    return False
+
+
+def _edge_entry(role_cfg: dict) -> dict:
+    """角色配置里 provider=edge 的条目（主/备互换后自洽）。"""
+    for key in ("voice_primary", "voice_secondary"):
+        e = role_cfg.get(key, {})
+        if e.get("provider") == "edge":
             return e
     return {}
 
@@ -799,7 +892,7 @@ def _speak_edge(text: str, out: Path, mood_cfg: dict, role: str, voice: str | No
 
 def _speak_mimo(text: str, out: Path, mood_cfg: dict, preset: str | None, speed: float, role_cfg: dict, cfg: dict) -> bool:
     e = _mimo_entry(role_cfg)
-    preset_name = preset or e.get("preset", "知秋")
+    preset_name = preset or e.get("preset", "default")
     if not mimo_tts(text, preset_name, out, mood_cfg, cfg):
         return False
     ffmpeg_speedup(out, e.get("speed", speed))
@@ -825,12 +918,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="TTS 语音池")
     parser.add_argument("--text", help="待合成文本")
     parser.add_argument("--text-file", type=Path, help="文本文件路径")
-    parser.add_argument("--role", default="知秋", help="角色（默认知秋，其他角色走内置 TTS）")
-    parser.add_argument("--provider", help="指定 provider（mimo-clone/mimo/hermes-edge），缺省按 active 配置")
+    parser.add_argument("--role", default="default", help="角色（默认 default，其他角色走内置 TTS）")
+    parser.add_argument(
+        "--provider",
+        help="指定 provider（预制 mimo-clone/mimo/edge，或 config 里 providers_extra 自定义名）",
+    )
     parser.add_argument("--preset", help="指定音色预置（mimo 用）")
     parser.add_argument("--voice", help="直接指定 edge 音色名（如 zh-CN-XiaoyiNeural），覆盖角色映射")
     parser.add_argument("--mood", help="显式情绪（喜庆/开心/温柔/魅惑/清醒/冷面/热烈/傲娇/疯批/慵懒/严肃/俏皮/深沉/深夜）")
-    parser.add_argument("--auto-mood", action="store_true", help="随机情绪（按时间段加权）；不指定时默认跟随当日激素情绪")
+    parser.add_argument("--auto-mood", action="store_true", help="随机情绪（按时间段加权）；不指定时默认跟随当日情绪状态")
     parser.add_argument("--out", type=Path, default=None, help="输出 mp3 路径（缺省 VOICE_HOME/out/tts_<时间戳>.mp3）")
     parser.add_argument("--speed", type=float, default=1.0, help="语速倍率（mimo 主线 ffmpeg 物理提速）")
     parser.add_argument("--list-providers", action="store_true", help="列出可用 provider")

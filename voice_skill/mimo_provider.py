@@ -1,5 +1,5 @@
 """
-MiMo TTS Provider
+MiMo TTS Provider for Hermes
 小米 MiMo-V2.5-TTS 语音合成 Provider
 - 官方文档：https://mimo.mi.com/models/zh-CN/mimo-v2.5-tts
 - Base URL: https://api.xiaomimimo.com/v1
@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 class MiMoTTSProvider:
-    """MiMo TTS Provider - 通用 TTS 插件接口"""
+    """MiMo TTS Provider - 兼容 Hermes TTS 插件接口"""
 
     name = "mimo"
     display_name = "小米 MiMo TTS"
@@ -138,7 +138,7 @@ class MiMoTTSProvider:
         return 5000
 
 
-# 插件工厂入口
+# Hermes 插件入口
 def create_provider(config: dict = None) -> MiMoTTSProvider:
-    """插件工厂函数"""
+    """Hermes 插件工厂函数"""
     return MiMoTTSProvider(config)
