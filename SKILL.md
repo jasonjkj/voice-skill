@@ -5,8 +5,17 @@ description: 多声线 TTS 发声技能。当需要把一段文字合成语音 m
 
 # Voice · 多声线 TTS
 
-把「要说什么」→「用什么声线」→「生成 mp3」三步接起来。console 入口 `voice-bff`
-（= `voice_skill.speak:main`），引擎实现 `voice_skill.voice`。
+把「要说什么」→「用什么声线」→「生成 mp3」三步接起来。
+
+**双形态**：可 `pip install`（console `voice-bff`），也可**整仓克隆进 `skills/voice/`**。
+
+```bash
+git clone https://github.com/jasonjkj/voice-skill.git skills/voice
+pip install -e "skills/voice"
+python3 skills/voice/scripts/speak.py --text "你好，我在" --voice-mode 温柔 --out /tmp/out.mp3
+```
+
+引擎：`voice_skill.voice`；console：`voice-bff` = `voice_skill.speak:main`。
 
 ## 什么时候用
 
