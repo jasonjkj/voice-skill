@@ -157,7 +157,7 @@ path = speak("哈喽", preset="口播女声")             # 换声线预置（mi
   `voice-skill @ git+ssh://git@github.com/jasonjkj/voice-skill.git@v0.3.0`。
 - **env roots**（宿主 wrapper/systemd 注入）：
   - `VOICE_HOME=~/.hermes/voice`——配置/数据根（`voice-config.json` + `refs/` + `out/`）。
-  - `VOICE_MOOD_JSON=~/.hermes/quemistress/hormone/data/emotion-state.json`——情绪情绪源。
+  - `VOICE_MOOD_JSON=~/.hermes/persona/hormone/data/emotion-state.json`——情绪情绪源。
 - **宿主薄壳**：`hermes-config/skills/voice/SKILL.md`——触发判据 + `voice-bff` 入口 + env 指路；
   完整说明（八声线表、provider 配置、文件清单）以**包内 `SKILL.md`** 为准。
 - **网关调用**：网关按 `config.yaml` 的 TTS command 走宿主 venv 的 `python -m voice_skill.voice …`
