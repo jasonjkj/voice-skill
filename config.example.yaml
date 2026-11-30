@@ -1,0 +1,15 @@
+# voice-skill 配置覆盖样例 —— 复制为 config.yaml / config.override.yaml。
+# 主表仍是 voice-config.json（包内或 VOICE_HOME）；本文件深合并盖上，只写要改的键。
+#
+# 分层（低→高）：
+#   包内 voice-config.json
+#   → VOICE_HOME/voice-config.json（若有）
+#   → config.yaml → config.local.yaml → config.override.yaml
+#
+# 单独跑：scripts/enter.py 会 setdefault VOICE_SKILL_ROOT=本仓。
+# PyYAML 可选；未安装则跳过 YAML 层，仍可用 JSON + env。
+
+# 例：强制走 edge 兜底
+# active:
+#   primary: hermes-edge
+#   fallback: []

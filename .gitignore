@@ -3,7 +3,11 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 .DS_Store
-# 本地数据/密钥，永不入库
+config.yaml
+config.yml
+config.local.yaml
+config.local.yml
+config.override.yaml
+config.override.yml
 .env
 out/
-voice-config.local.json
